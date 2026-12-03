@@ -113,3 +113,22 @@ def test_training_timeline_uses_ten_second_bins_without_gaps():
     assert rows[1]["実際の発生時刻 (JST)"] == "09:12:55"
     assert rows[2]["実際の発生時刻 (JST)"] == "発生なし"
     assert len(training_timeline([], started.timestamp(), 180)) == 18
+
+
+
+def test_training_timeline_uses_the_same_precision_for_shift_start_and_events():
+    # 浮動小数点の開始時刻は、ログ変換時にマイクロ秒へ丸められる。
+    started_at = 1796281339.1234562
+    started = datetime.fromtimestamp(started_at, tz=timezone.utc)
+    records = [
+        TrainingRecord(Event(event_id, "shift", started + offset, "training"))
+        for event_id, offset in (
+            ("before", timedelta(microseconds=-1)),
+            ("start", timedelta()),
+            ("boundary", timedelta(seconds=10)),
+        )
+    ]
+    rows = training_timeline(records, started_at, 20)
+    assert [(row["経過時間"], row["件数"]) for row in rows] == [
+        ("00:00", 1), ("00:10", 1),
+    ]

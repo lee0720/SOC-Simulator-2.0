@@ -1,7 +1,7 @@
 """TRAININGの記録だけを使った監視グラフ用の集計。"""
 
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 from math import ceil
 
 from simulator.event_adapters import JST
@@ -47,12 +47,14 @@ TIMELINE_INTERVAL_SECONDS = 10
 def training_timeline(records, started_at, observed_elapsed):
     """シフト開始から観測済みの範囲まで、空の区間も含めて集計する。"""
     interval = TIMELINE_INTERVAL_SECONDS
+    # ログと同じマイクロ秒精度にそろえてから経過時間を求める。
+    shift_start = datetime.fromtimestamp(started_at, tz=timezone.utc)
     bins = {}
     unique = {record.event.event_id: record.event for record in records}
     for event in unique.values():
         if not isinstance(event.occurred_at, datetime):
             continue
-        elapsed = event.occurred_at.timestamp() - started_at
+        elapsed = (event.occurred_at - shift_start).total_seconds()
         if elapsed >= 0:
             start = int(elapsed // interval) * interval
             bins.setdefault(start, []).append(event.occurred_at)
