@@ -1,0 +1,38 @@
+name: Linux Python 3.12
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install and check dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+      - name: Test SQLite and public demo
+        env:
+          SOC_DB_PATH: ${{ runner.temp }}/career.sqlite3
+        run: python -m pytest -q
+      - name: Start the public demo
+        env:
+          SOC_STORAGE_MODE: session
+          SOC_DB_PATH: ${{ runner.temp }}/public-must-not-exist.sqlite3
+        run: |
+          python -m streamlit run app.py --server.headless true --server.address 127.0.0.1 --server.port 8501 > "$RUNNER_TEMP/streamlit.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          if ! curl --retry 20 --retry-delay 1 --retry-connrefused --fail --silent --show-error http://127.0.0.1:8501/_stcore/health; then
+            cat "$RUNNER_TEMP/streamlit.log"
+            exit 1
+          fi
+          test ! -e "$SOC_DB_PATH"
